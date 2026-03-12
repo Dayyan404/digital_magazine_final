@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "../../services/supabaseClient";
 import { Link } from "react-router-dom";
@@ -49,6 +50,7 @@ export default function Home() {
   });
 
   const { user, profile } = useAuth();
+  const [activeTopic, setActiveTopic] = useState('All');
 
   // Fetch Personal Stats for Logged-in User
   const { data: userStats } = useQuery({
@@ -281,10 +283,16 @@ export default function Home() {
             <h2 className="text-3xl font-black tracking-tight">Public Feed</h2>
             <div className="flex gap-2">
               {['All', 'Stories', 'Investigation', 'Art'].map(topic => (
-                <button key={topic} className={clsx(
-                  "px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest transition-all",
-                  topic === 'All' ? "bg-primary text-white shadow-lg shadow-primary/20" : "bg-gray-100 text-gray-400 hover:bg-gray-200"
-                )}>
+                <button
+                  key={topic}
+                  onClick={() => setActiveTopic(topic)}
+                  className={clsx(
+                    "px-4 py-1.5 rounded-full text-xs font-black uppercase tracking-widest transition-all",
+                    activeTopic === topic
+                      ? "bg-primary text-white shadow-lg shadow-primary/20"
+                      : "bg-gray-100 text-gray-400 hover:bg-gray-200"
+                  )}
+                >
                   {topic}
                 </button>
               ))}
@@ -292,18 +300,37 @@ export default function Home() {
           </div>
 
           <div className="grid gap-5 grid-cols-1 md:grid-cols-2 lg:grid-cols-3">
-            {posts?.map(post => (
-              <PostCard
-                key={post.id}
-                post={post}
-                initialStats={{
-                  likes: post.likes?.[0]?.count || 0,
-                  comments: post.comments?.[0]?.count || 0,
-                  userLiked: userInteractions?.likedPostIds?.has(post.id),
-                  userBookmarked: userInteractions?.bookmarkedPostIds?.has(post.id)
-                }}
-              />
-            ))}
+            {posts
+              ?.filter(post => {
+                if (activeTopic === 'All') return true;
+                const type = (post.type || '').toLowerCase();
+                if (activeTopic === 'Stories') return type === 'story';
+                if (activeTopic === 'Investigation') return type === 'article' || type === 'news';
+                if (activeTopic === 'Art') return type === 'drawing' || type === 'poem';
+                return false;
+              })
+              .map(post => (
+                <PostCard
+                  key={post.id}
+                  post={post}
+                  initialStats={{
+                    likes: post.likes?.[0]?.count || 0,
+                    comments: post.comments?.[0]?.count || 0,
+                    userLiked: userInteractions?.likedPostIds?.has(post.id),
+                    userBookmarked: userInteractions?.bookmarkedPostIds?.has(post.id)
+                  }}
+                />
+              ))}
+            {posts?.filter(post =>
+              activeTopic === 'All' ||
+              (post.type || '').toLowerCase() === activeTopic.toLowerCase()
+            ).length === 0 && (
+                <div className="col-span-full py-16 flex flex-col items-center justify-center text-center space-y-3">
+                  <div className="w-14 h-14 rounded-full bg-gray-50 flex items-center justify-center text-2xl">🔍</div>
+                  <h3 className="font-bold text-gray-700">No posts in this category</h3>
+                  <p className="text-gray-400 text-sm">Try selecting a different topic above.</p>
+                </div>
+              )}
           </div>
         </div>
 

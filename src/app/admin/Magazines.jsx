@@ -13,6 +13,7 @@ export default function AdminMagazines() {
     const queryClient = useQueryClient();
     const { showToast } = useToast();
     const [publishModal, setPublishModal] = useState({ isOpen: false, magazineId: null });
+    const [unpublishModal, setUnpublishModal] = useState({ isOpen: false, magazineId: null });
 
     // Fetch submitted magazines
     const { data: magazines, isLoading, isError, error: fetchError } = useQuery({
@@ -58,21 +59,39 @@ export default function AdminMagazines() {
         }
     });
 
-    // Reject Magazine
-    const rejectMutation = useMutation({
+    // Unpublish Magazine
+    const unpublishMutation = useMutation({
         mutationFn: async (magazineId) => {
             const { error } = await supabase
                 .from("magazines")
-                .update({ status: "rejected" })
+                .update({ status: "draft" })
                 .eq("id", magazineId);
             if (error) throw error;
         },
         onSuccess: () => {
             queryClient.invalidateQueries(["admin-magazines"]);
-            showToast("Magazine Rejected.", "info");
+            showToast("Magazine unpublished and set to draft.", "info");
         },
         onError: (err) => {
-            showToast(`Rejection failed: ${err.message}`, "error");
+            showToast(`Unpublish failed: ${err.message}`, "error");
+        }
+    });
+
+    // Reject Magazine (Still kept for draft/published overrides if needed, but renamed)
+    const deleteMutation = useMutation({
+        mutationFn: async (magazineId) => {
+            const { error } = await supabase
+                .from("magazines")
+                .delete()
+                .eq("id", magazineId);
+            if (error) throw error;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries(["admin-magazines"]);
+            showToast("Magazine deleted.", "info");
+        },
+        onError: (err) => {
+            showToast(`Deletion failed: ${err.message}`, "error");
         }
     });
 
@@ -99,7 +118,7 @@ export default function AdminMagazines() {
 
     return (
         <div className="space-y-6">
-            <h1 className="text-3xl font-bold">Magazine Moderation</h1>
+            <h1 className="text-3xl font-bold">Magazine Management</h1>
 
             <div className="border rounded-lg overflow-hidden bg-card">
                 <table className="w-full text-left text-sm">
@@ -146,23 +165,22 @@ export default function AdminMagazines() {
                                         className="inline-block p-1.5 bg-gray-100 text-gray-700 rounded hover:bg-gray-200" title="View Details">
                                         <Eye className="h-4 w-4" />
                                     </Link>
-                                    {mag.status === "submitted" && (
-                                        <>
-                                            <button
-                                                onClick={() => setPublishModal({ isOpen: true, magazineId: mag.id })}
-                                                className="p-1.5 bg-green-100 text-green-700 rounded hover:bg-green-200"
-                                                title="Publish"
-                                            >
-                                                <Check className="h-4 w-4" />
-                                            </button>
-                                            <button
-                                                onClick={() => rejectMutation.mutate(mag.id)}
-                                                className="p-1.5 bg-red-100 text-red-700 rounded hover:bg-red-200"
-                                                title="Reject"
-                                            >
-                                                <X className="h-4 w-4" />
-                                            </button>
-                                        </>
+                                    {mag.status === "published" ? (
+                                        <button
+                                            onClick={() => setUnpublishModal({ isOpen: true, magazineId: mag.id })}
+                                            className="p-1.5 bg-yellow-100 text-yellow-700 rounded hover:bg-yellow-200"
+                                            title="Unpublish (Return to Draft)"
+                                        >
+                                            <X className="h-4 w-4" />
+                                        </button>
+                                    ) : (
+                                        <button
+                                            onClick={() => setPublishModal({ isOpen: true, magazineId: mag.id })}
+                                            className="p-1.5 bg-green-100 text-green-700 rounded hover:bg-green-200"
+                                            title="Publish Now"
+                                        >
+                                            <Check className="h-4 w-4" />
+                                        </button>
                                     )}
                                 </td>
                             </tr>
@@ -182,6 +200,16 @@ export default function AdminMagazines() {
                 message="Are you sure you want to publish this magazine? All approved posts within this issue will immediately become public."
                 confirmText="Publish Now"
                 type="info"
+            />
+
+            <Modal
+                isOpen={unpublishModal.isOpen}
+                onClose={() => setUnpublishModal({ isOpen: false, magazineId: null })}
+                onConfirm={() => unpublishMutation.mutate(unpublishModal.magazineId)}
+                title="Unpublish Magazine?"
+                message="This will return the magazine to 'draft' status. Posts will no longer be public."
+                confirmText="Unpublish"
+                type="warning"
             />
         </div>
     );

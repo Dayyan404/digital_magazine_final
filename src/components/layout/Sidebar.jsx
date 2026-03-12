@@ -14,15 +14,18 @@ import {
     UserPlus,
     ChevronLeft,
     Menu,
-    X
+    X,
+    Bell
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useSidebar } from "../../context/SidebarContext";
+import { useNotifications } from "../../hooks/useNotifications";
 import clsx from "clsx";
 
 export default function Sidebar() {
     const { user, profile, signOut } = useAuth();
     const { isCollapsed, toggleSidebar, isMobileOpen, closeMobile } = useSidebar();
+    const { unreadCount } = useNotifications();
     const location = useLocation();
     const navigate = useNavigate();
 
@@ -49,6 +52,7 @@ export default function Sidebar() {
 
     const userNavItems = [
         { name: "Create", path: "/create-post", icon: PlusSquare },
+        { name: "Notifications", path: "/notifications", icon: Bell, badge: unreadCount },
         { name: "Magazines", path: "/my-magazines", icon: BookOpen },
         { name: "My Posts", path: "/my-posts", icon: List },
         { name: "Analytics", path: "/analytics", icon: BarChart },
@@ -131,7 +135,15 @@ export default function Sidebar() {
                             )} />
                             {/* Always show label on mobile (drawer is full w-64), hide when collapsed on desktop */}
                             <span className={clsx("truncate", isCollapsed && "lg:hidden")}>{item.name}</span>
-                            {Active && !isCollapsed && <ChevronRight className="ml-auto h-4 w-4" />}
+                            {item.badge > 0 && (
+                                <span className={clsx(
+                                    "flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-black text-white ml-auto",
+                                    isCollapsed && "absolute top-1 right-2"
+                                )}>
+                                    {item.badge > 9 ? "9+" : item.badge}
+                                </span>
+                            )}
+                            {Active && !isCollapsed && !item.badge && <ChevronRight className="ml-auto h-4 w-4" />}
                             {isCollapsed && Active && (
                                 <div className="absolute right-0 w-1 h-6 bg-primary rounded-l-full hidden lg:block" />
                             )}

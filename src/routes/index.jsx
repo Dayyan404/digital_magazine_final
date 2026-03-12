@@ -26,7 +26,7 @@ import PublicProfile from "../app/public/PublicProfile";
 import Analytics from "../app/user/Analytics";
 import Explore from "../app/public/Explore";
 import MagazineDetail from "../app/public/MagazineDetail";
-
+import Notifications from "../app/user/Notifications";
 import LoadingScreen from "../components/common/LoadingScreen";
 
 const ProtectedRoute = ({ children, roleRequired }) => {
@@ -88,6 +88,7 @@ export default function AppRoutes() {
         <Route path="/my-magazines" element={<MyMagazines />} />
         <Route path="/magazine/:id/dashboard" element={<MagazineDashboard />} />
         <Route path="/analytics" element={<Analytics />} />
+        <Route path="/notifications" element={<Notifications />} />
       </Route>
 
       {/* Admin Routes */}

@@ -6,7 +6,7 @@ import { Check, X, Send } from "lucide-react";
 import { useState } from "react";
 import Modal from "../../components/shared/Modal";
 import { useToast } from "../../context/ToastContext";
-// import { format } from "date-fns";
+import { notificationService } from "../../services/notificationService";
 import clsx from "clsx";
 
 export default function MagazineDashboard() {
@@ -51,6 +51,27 @@ export default function MagazineDashboard() {
                 .update({ status: "approved_by_editor" })
                 .eq("id", postId);
             if (error) throw error;
+
+            // Notify author
+            const { data: post } = await supabase
+                .from("posts")
+                .select("author_id, title")
+                .eq("id", postId)
+                .single();
+
+            if (post) {
+                try {
+                    await notificationService.createNotification({
+                        userId: post.author_id,
+                        actorId: (await supabase.auth.getUser()).data.user?.id,
+                        type: "post_approved",
+                        postId: postId,
+                        content: `Your post was approved for the magazine "${magazine?.title}".`
+                    });
+                } catch (notifErr) {
+                    console.error("Failed to create post approval notification:", notifErr);
+                }
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries(["magazine-submissions"]);
@@ -69,6 +90,27 @@ export default function MagazineDashboard() {
                 .update({ status: "rejected" })
                 .eq("id", postId);
             if (error) throw error;
+
+            // Notify author
+            const { data: post } = await supabase
+                .from("posts")
+                .select("author_id, title")
+                .eq("id", postId)
+                .single();
+
+            if (post) {
+                try {
+                    await notificationService.createNotification({
+                        userId: post.author_id,
+                        actorId: (await supabase.auth.getUser()).data.user?.id,
+                        type: "post_rejected",
+                        postId: postId,
+                        content: `Your post was rejected for the magazine "${magazine?.title}".`
+                    });
+                } catch (notifErr) {
+                    console.error("Failed to create post rejection notification:", notifErr);
+                }
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries(["magazine-submissions"]);
@@ -84,13 +126,44 @@ export default function MagazineDashboard() {
         mutationFn: async () => {
             const { error } = await supabase
                 .from("magazines")
-                .update({ status: "submitted" })
+                .update({ status: "published" })
                 .eq("id", id);
             if (error) throw error;
+
+            // 2. Publish all approved posts in this magazine
+            const { error: postsError } = await supabase
+                .from("posts")
+                .update({ status: "approved" })
+                .eq("magazine_id", id)
+                .eq("status", "approved_by_editor");
+
+            if (postsError) throw postsError;
+
+            // Notify admins and followers
+            const { data: admins } = await supabase
+                .from("profiles")
+                .select("id")
+                .eq("role", "admin");
+
+            if (admins) {
+                for (const admin of admins) {
+                    try {
+                        await notificationService.createNotification({
+                            userId: admin.id,
+                            actorId: (await supabase.auth.getUser()).data.user?.id,
+                            type: "magazine_published",
+                            magazineId: id,
+                            content: `Magazine published: "${magazine?.title}"`
+                        });
+                    } catch (notifErr) {
+                        console.error("Failed to create magazine publication notification:", notifErr);
+                    }
+                }
+            }
         },
         onSuccess: () => {
             queryClient.invalidateQueries(["magazine"]);
-            showToast("Magazine submitted for final review!");
+            showToast("Magazine published successfully!");
         },
         onError: (err) => {
             showToast(`Submission failed: ${err.message}`, "error");
@@ -127,14 +200,14 @@ export default function MagazineDashboard() {
                                 className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-md hover:bg-primary/90 disabled:opacity-50"
                             >
                                 <Send className="h-4 w-4" />
-                                Submit Issue
+                                Publish Issue
                             </button>
                         )}
                     </div>
                 </div>
                 {approvedCount === 0 && magazine.status === 'draft' && (
                     <p className="text-sm text-yellow-600 mt-2">
-                        * You need to approve at least one post before submitting.
+                        * You need to approve at least one post before publishing.
                     </p>
                 )}
             </div>
@@ -205,9 +278,9 @@ export default function MagazineDashboard() {
                 isOpen={isSubmitModalOpen}
                 onClose={() => setIsSubmitModalOpen(false)}
                 onConfirm={() => submitMagazineMutation.mutate()}
-                title="Submit Magazine?"
-                message="Are you sure you want to submit this magazine for final review? You won't be able to approve or reject any more posts after this."
-                confirmText="Submit Now"
+                title="Publish Magazine?"
+                message="Are you sure you want to publish this magazine? It will be immediately visible to the public and all approved posts will go live."
+                confirmText="Publish Now"
                 type="info"
             />
         </div>

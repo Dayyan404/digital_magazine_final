@@ -7,6 +7,7 @@ import { Trash2, Reply, X } from "lucide-react";
 import clsx from "clsx";
 import Modal from "./Modal";
 import { useToast } from "../../context/ToastContext";
+import { notificationService } from "../../services/notificationService";
 
 export default function Comments({ postId }) {
   const { user, profile } = useAuth();
@@ -40,6 +41,51 @@ export default function Comments({ postId }) {
           parent_id: parentId || null
         });
       if (error) throw error;
+
+      // 1. Fetch post author and title
+      const { data: postData } = await supabase
+        .from("posts")
+        .select("author_id, title")
+        .eq("id", postId)
+        .single();
+
+      // 2. If it's a reply, notify the parent comment's author
+      if (parentId) {
+        const { data: parentComment } = await supabase
+          .from("comments")
+          .select("user_id")
+          .eq("id", parentId)
+          .single();
+
+        if (parentComment && parentComment.user_id !== user.id) {
+          try {
+            await notificationService.createNotification({
+              userId: parentComment.user_id,
+              actorId: user.id,
+              type: "reply",
+              postId,
+              content: text.substring(0, 50) + (text.length > 50 ? "..." : "")
+            });
+          } catch (notifErr) {
+            console.error("Failed to create reply notification:", notifErr);
+          }
+        }
+      } else {
+        // 3. If it's a new comment, notify the post author
+        if (postData && postData.author_id !== user.id) {
+          try {
+            await notificationService.createNotification({
+              userId: postData.author_id,
+              actorId: user.id,
+              type: "comment",
+              postId,
+              content: text.substring(0, 50) + (text.length > 50 ? "..." : "")
+            });
+          } catch (notifErr) {
+            console.error("Failed to create comment notification:", notifErr);
+          }
+        }
+      }
     },
     onSuccess: () => {
       setNewComment("");

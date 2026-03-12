@@ -6,6 +6,7 @@ import { useAuth } from "../../context/AuthContext";
 import { ThumbsUp, Bookmark, MessageSquare, MoreVertical, Share2, Flag } from "lucide-react";
 import clsx from "clsx";
 import { useToast } from "../../context/ToastContext";
+import { notificationService } from "../../services/notificationService";
 
 export default function PostInteractions({ postId, initialStats }) {
   const { user } = useAuth();
@@ -91,6 +92,27 @@ export default function PostInteractions({ postId, initialStats }) {
           .from("likes")
           .insert({ post_id: postId, user_id: user.id });
         if (error) throw error;
+
+        // Fetch post author to notify them
+        const { data: postData } = await supabase
+          .from("posts")
+          .select("author_id, title")
+          .eq("id", postId)
+          .single();
+
+        if (postData && postData.author_id !== user.id) {
+          try {
+            await notificationService.createNotification({
+              userId: postData.author_id,
+              actorId: user.id,
+              type: "like",
+              postId: postId,
+            });
+          } catch (notifErr) {
+            console.error("Failed to create like notification:", notifErr);
+            // Non-blocking: we don't throw so the like itself succeeds
+          }
+        }
       }
     },
     onMutate: async () => {
@@ -185,6 +207,29 @@ export default function PostInteractions({ postId, initialStats }) {
         });
 
       if (error) throw error;
+
+      // Notify admins about the report (optional but good)
+      const { data: admins } = await supabase
+        .from("profiles")
+        .select("id")
+        .eq("role", "admin");
+
+      if (admins) {
+        for (const admin of admins) {
+          try {
+            await notificationService.createNotification({
+              userId: admin.id,
+              actorId: user?.id,
+              type: "report",
+              postId: postId,
+              content: "A post has been reported for review."
+            });
+          } catch (notifErr) {
+            console.error("Failed to create report notification:", notifErr);
+          }
+        }
+      }
+
       showToast("Post reported for review.", "info");
     } catch (error) {
       console.error("Report Error:", error);

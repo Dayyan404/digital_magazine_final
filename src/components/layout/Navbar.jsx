@@ -2,6 +2,7 @@ import { Link, useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { LogOut, User, PenTool } from "lucide-react";
 import clsx from "clsx";
+import NotificationBell from "./NotificationBell";
 
 export default function Navbar() {
   const { user, profile, signOut } = useAuth();
@@ -59,6 +60,8 @@ export default function Navbar() {
                   />
                 </>
               )}
+
+              <NotificationBell />
 
               <Link
                 to="/create-post"

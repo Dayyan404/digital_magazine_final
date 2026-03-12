@@ -7,6 +7,7 @@ import { useState } from "react";
 import clsx from "clsx";
 import Modal from "../../components/shared/Modal";
 import { useToast } from "../../context/ToastContext";
+import { notificationService } from "../../services/notificationService";
 
 export default function AdminPosts() {
   const queryClient = useQueryClient();
@@ -57,6 +58,27 @@ export default function AdminPosts() {
         .update({ status })
         .eq("id", id);
       if (error) throw error;
+
+      // Notify author
+      const { data: post } = await supabase
+        .from("posts")
+        .select("author_id, title")
+        .eq("id", id)
+        .single();
+
+      if (post) {
+        try {
+          await notificationService.createNotification({
+            userId: post.author_id,
+            actorId: (await supabase.auth.getUser()).data.user?.id,
+            type: status === "approved" ? "post_approved" : "post_rejected",
+            postId: id,
+            content: `Your post "${post.title}" has been ${status}.`
+          });
+        } catch (notifErr) {
+          console.error("Failed to create admin action notification:", notifErr);
+        }
+      }
     },
     onSuccess: () => {
       queryClient.invalidateQueries(["admin-posts"]);
