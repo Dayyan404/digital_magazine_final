@@ -1,7 +1,7 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "../../context/AuthContext";
 import { supabase } from "../../services/supabaseClient";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { Upload, X, Wand2, Sparkles, Image as ImageIcon } from "lucide-react";
 import { useToast } from "../../context/ToastContext";
 import PromptModal from "../../components/shared/PromptModal";
@@ -9,6 +9,8 @@ import PromptModal from "../../components/shared/PromptModal";
 export default function CreatePost() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const { id } = useParams();
+  const isEditing = !!id;
   const { showToast } = useToast();
 
   const [title, setTitle] = useState("");
@@ -25,7 +27,7 @@ export default function CreatePost() {
   const [isAIProcessing, setIsAIProcessing] = useState(false);
 
   // Fetch magazines (Published + My Drafts)
-  useState(() => {
+  useEffect(() => {
     const fetchMagazines = async () => {
       if (!user) return;
 
@@ -37,7 +39,45 @@ export default function CreatePost() {
       setMagazines(data || []);
     };
     fetchMagazines();
-  }, [user]); // Re-run if user changes logic (though usually one-time)
+  }, [user]);
+
+  // Fetch post data if editing
+  useEffect(() => {
+    if (!id || !user) return;
+
+    const fetchPost = async () => {
+      try {
+        setLoading(true);
+        const { data, error } = await supabase
+          .from("posts")
+          .select("*")
+          .eq("id", id)
+          .eq("author_id", user.id)
+          .single();
+
+        if (error) throw error;
+
+        if (data) {
+          setTitle(data.title || "");
+          setContent(data.content || "");
+          setPostType(data.type || "article");
+          if (data.cover_image) {
+            setCoverImage(data.cover_image);
+          }
+          if (data.magazine_id) {
+            setSelectedMagazine(data.magazine_id);
+          }
+        }
+      } catch (err) {
+        showToast("Error loading post: " + err.message, "error");
+        navigate("/my-posts");
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchPost();
+  }, [id, user, navigate, showToast]);
 
   const handleImageChange = (e) => {
     if (e.target.files && e.target.files[0]) {
@@ -303,8 +343,8 @@ export default function CreatePost() {
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (e, asDraft = false) => {
+    if (e) e.preventDefault();
     if (!title || !content) {
       showToast("Please fill in title and content", "info");
       return;
@@ -312,28 +352,38 @@ export default function CreatePost() {
 
     try {
       setLoading(true);
-      let uploadedImageUrl = null;
+      let uploadedImageUrl = coverImage; // Keep existing image if no new one
 
       if (imageFile) {
         uploadedImageUrl = await uploadImage();
         if (!uploadedImageUrl) return;
       }
 
-      const { error } = await supabase.from("posts").insert({
+      const postStatus = asDraft ? "draft" : (selectedMagazine ? "pending_editor" : "pending");
+
+      const postData = {
         title,
         content,
         type: postType,
         cover_image: uploadedImageUrl,
         author_id: user.id,
         magazine_id: selectedMagazine || null,
-        status: selectedMagazine ? "pending_editor" : "pending",
-      });
+        status: postStatus,
+      };
 
-      if (error) throw error;
-      showToast("🎉 Success! Your post has been submitted for review.");
+      if (isEditing) {
+        const { error } = await supabase.from("posts").update(postData).eq("id", id);
+        if (error) throw error;
+        showToast(`🎉 Success! Your post has been ${asDraft ? 'saved as a draft' : 'resubmitted for review'}.`);
+      } else {
+        const { error } = await supabase.from("posts").insert(postData);
+        if (error) throw error;
+        showToast(`🎉 Success! Your post has been ${asDraft ? 'saved as a draft' : 'submitted for review'}.`);
+      }
+
       navigate("/my-posts");
     } catch (error) {
-      showToast(`Error creating post: ${error.message}`, "error");
+      showToast(`Error ${isEditing ? 'updating' : 'creating'} post: ${error.message}`, "error");
     } finally {
       setLoading(false);
     }
@@ -351,8 +401,12 @@ export default function CreatePost() {
       {/* Page Header */}
       <div className="flex items-center justify-between py-8 border-b border-border mb-8">
         <div>
-          <h1 className="text-4xl font-black text-foreground tracking-tight">Create a Post</h1>
-          <p className="text-muted-foreground mt-1 font-medium">Share your story with the world.</p>
+          <h1 className="text-4xl font-black text-foreground tracking-tight">
+            {isEditing ? "Edit Post" : "Create a Post"}
+          </h1>
+          <p className="text-muted-foreground mt-1 font-medium">
+            {isEditing ? "Update your story's details." : "Share your story with the world."}
+          </p>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -364,11 +418,19 @@ export default function CreatePost() {
           </button>
           <button
             type="button"
-            onClick={handleSubmit}
+            onClick={(e) => handleSubmit(e, true)}
+            disabled={loading || uploading}
+            className="px-5 py-2.5 bg-secondary text-foreground hover:bg-secondary/80 rounded-2xl font-bold text-sm transition-all shadow-sm disabled:opacity-50"
+          >
+           Save Draft
+           </button>
+          <button
+            type="button"
+            onClick={(e) => handleSubmit(e, false)}
             disabled={loading || uploading}
             className="px-6 py-2.5 bg-primary text-primary-foreground rounded-2xl font-black text-sm transition-all shadow-lg shadow-primary/20 hover:opacity-90 disabled:opacity-50 disabled:shadow-none"
           >
-            {loading ? "Publishing..." : uploading ? "Uploading..." : "Submit for Review"}
+            {loading ? "Saving..." : uploading ? "Uploading..." : (isEditing ? "Update Post" : "Submit for Review")}
           </button>
         </div>
       </div>

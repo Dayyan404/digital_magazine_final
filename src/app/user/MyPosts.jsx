@@ -5,7 +5,7 @@ import { useAuth } from "../../context/AuthContext";
 import { Link } from "react-router-dom";
 import { format } from "date-fns";
 import clsx from "clsx";
-import { Trash2, Loader2, AlertTriangle, CheckCircle, X } from "lucide-react";
+import { Trash2, Pencil, Loader2, AlertTriangle, CheckCircle, X } from "lucide-react";
 
 export default function MyPosts() {
   const { user } = useAuth();
@@ -129,14 +129,24 @@ export default function MyPosts() {
               </h3>
 
               <div className="mt-auto pt-4 flex items-center justify-between border-t border-border">
-                <button
-                  onClick={() => handleDeleteClick(post.id)}
-                  className="flex items-center gap-1.5 text-xs font-medium text-destructive hover:text-destructive/80 transition-colors px-2 py-1 rounded-md hover:bg-destructive/10"
-                  title="Delete Post"
-                >
-                  <Trash2 size={14} />
-                  Delete
-                </button>
+                <div className="flex items-center gap-2">
+                  <Link
+                    to={`/edit-post/${post.id}`}
+                    className="flex items-center gap-1.5 text-xs font-medium text-foreground hover:text-primary transition-colors px-2 py-1 rounded-md hover:bg-primary/10"
+                    title="Edit Post"
+                  >
+                    <Pencil size={14} />
+                    Edit
+                  </Link>
+                  <button
+                    onClick={() => handleDeleteClick(post.id)}
+                    className="flex items-center gap-1.5 text-xs font-medium text-destructive hover:text-destructive/80 transition-colors px-2 py-1 rounded-md hover:bg-destructive/10"
+                    title="Delete Post"
+                  >
+                    <Trash2 size={14} />
+                    Delete
+                  </button>
+                </div>
 
                 <Link
                   to={`/posts/${post.id}`}

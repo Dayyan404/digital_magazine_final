@@ -2,6 +2,7 @@
 import { useParams, Link } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "../../services/supabaseClient";
+import { useAuth } from "../../context/AuthContext";
 import { Check, X, Send } from "lucide-react";
 import { useState } from "react";
 import Modal from "../../components/shared/Modal";
@@ -11,6 +12,7 @@ import clsx from "clsx";
 
 export default function MagazineDashboard() {
     const { id } = useParams();
+    const { user, profile } = useAuth();
     const queryClient = useQueryClient();
     const { showToast } = useToast();
     const [isSubmitModalOpen, setIsSubmitModalOpen] = useState(false);
@@ -48,7 +50,7 @@ export default function MagazineDashboard() {
         mutationFn: async (postId) => {
             const { error } = await supabase
                 .from("posts")
-                .update({ status: "approved_by_editor" })
+                .update({ status: "approved" })
                 .eq("id", postId);
             if (error) throw error;
 
@@ -130,15 +132,6 @@ export default function MagazineDashboard() {
                 .eq("id", id);
             if (error) throw error;
 
-            // 2. Publish all approved posts in this magazine
-            const { error: postsError } = await supabase
-                .from("posts")
-                .update({ status: "approved" })
-                .eq("magazine_id", id)
-                .eq("status", "approved_by_editor");
-
-            if (postsError) throw postsError;
-
             // Notify admins and followers
             const { data: admins } = await supabase
                 .from("profiles")
@@ -172,6 +165,11 @@ export default function MagazineDashboard() {
 
     if (magLoading || subLoading) return <div>Loading dashboard...</div>;
 
+    // Check permissions
+    const isEditor = magazine?.editor_id === user?.id;
+    const isAdmin = profile?.role === 'admin';
+    const canApprove = isEditor || isAdmin;
+
     // const pendingCount = submissions?.filter(s => s.status === 'pending_editor').length || 0;
     const approvedCount = submissions?.filter(s => s.status === 'approved').length || 0;
 
@@ -193,7 +191,7 @@ export default function MagazineDashboard() {
                         )}>
                             {magazine.status}
                         </span>
-                        {magazine.status === 'draft' && (
+                        {magazine.status === 'draft' && canApprove && (
                             <button
                                 onClick={() => setIsSubmitModalOpen(true)}
                                 disabled={approvedCount === 0}
@@ -205,7 +203,7 @@ export default function MagazineDashboard() {
                         )}
                     </div>
                 </div>
-                {approvedCount === 0 && magazine.status === 'draft' && (
+                {approvedCount === 0 && magazine.status === 'draft' && canApprove && (
                     <p className="text-sm text-yellow-600 mt-2">
                         * You need to approve at least one post before publishing.
                     </p>
@@ -245,7 +243,7 @@ export default function MagazineDashboard() {
                                         </span>
                                     </td>
                                     <td className="p-4 text-right space-x-2">
-                                        {post.status === 'pending_editor' && (
+                                        {post.status === 'pending_editor' && canApprove && (
                                             <>
                                                 <button
                                                     onClick={() => approveMutation.mutate(post.id)}

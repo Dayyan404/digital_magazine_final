@@ -14,6 +14,7 @@ export default function AdminPosts() {
   const { showToast } = useToast();
   const [filter, setFilter] = useState("pending"); // 'pending' | 'all' | 'reported'
   const [deleteModal, setDeleteModal] = useState({ isOpen: false, postId: null });
+  const [approveAllModalIsOpen, setApproveAllModalIsOpen] = useState(false);
 
   const { data: posts } = useQuery({
     queryKey: ["admin-posts", filter],
@@ -30,7 +31,7 @@ export default function AdminPosts() {
           .abortSignal(signal);
 
         if (filter === "pending") {
-          query = query.eq("status", "pending");
+          query = query.in("status", ["pending", "pending_editor", "approved_by_editor"]);
         } else if (filter === "reported") {
           // We'll filter the results in JS after fetching with reports count
         }
@@ -87,6 +88,55 @@ export default function AdminPosts() {
     },
   });
 
+  const approveAllMutation = useMutation({
+    mutationFn: async () => {
+      const { data: pendingPosts, error: fetchError } = await supabase
+        .from("posts")
+        .select("id, author_id, title")
+        .in("status", ["pending", "pending_editor", "approved_by_editor"]);
+
+      if (fetchError) throw fetchError;
+      if (!pendingPosts || pendingPosts.length === 0) return 0;
+
+      // 2. Perform bulk update
+      const { error: updateError } = await supabase
+        .from("posts")
+        .update({ status: "approved" })
+        .in("status", ["pending", "pending_editor", "approved_by_editor"]);
+
+      if (updateError) throw updateError;
+
+      // 3. Send notifications asynchronously
+      const adminId = (await supabase.auth.getUser()).data.user?.id;
+      
+      pendingPosts.forEach(async (post) => {
+        try {
+          await notificationService.createNotification({
+            userId: post.author_id,
+            actorId: adminId,
+            type: "post_approved",
+            postId: post.id,
+            content: `Your post "${post.title}" has been approved.`
+          });
+        } catch (notifErr) {
+          console.error("Failed to create admin action notification:", notifErr);
+        }
+      });
+
+      return pendingPosts.length;
+    },
+    onSuccess: (count) => {
+      queryClient.invalidateQueries(["admin-posts"]);
+      queryClient.invalidateQueries(["admin-stats"]);
+      showToast(`Successfully approved ${count} pending post(s)!`);
+      setApproveAllModalIsOpen(false);
+    },
+    onError: (err) => {
+      showToast(`Error bulk approving posts: ${err.message}`, "error");
+      setApproveAllModalIsOpen(false);
+    }
+  });
+
   const deleteMutation = useMutation({
     mutationFn: async (id) => {
       const { error } = await supabase.from("posts").delete().eq("id", id);
@@ -140,6 +190,18 @@ export default function AdminPosts() {
         </div>
       </div>
 
+      {filter === "pending" && posts?.length > 0 && (
+        <div className="flex justify-end">
+          <button
+            onClick={() => setApproveAllModalIsOpen(true)}
+            className="flex items-center gap-2 bg-primary text-primary-foreground px-4 py-2 rounded-md hover:opacity-90 transition-opacity font-semibold shadow-sm"
+          >
+            <Check className="h-4 w-4" />
+            Approve All Pending ({posts.length})
+          </button>
+        </div>
+      )}
+
       <div className="border border-border rounded-lg overflow-hidden bg-card">
         <table className="w-full text-sm text-left">
           <thead className="bg-muted/50 text-muted-foreground border-b border-border uppercase tracking-wider text-xs font-semibold">
@@ -192,7 +254,7 @@ export default function AdminPosts() {
                   {format(new Date(post.created_at), "MMM d, yyyy")}
                 </td>
                 <td className="px-6 py-4 text-right space-x-2">
-                  {post.status === "pending" && (
+                  {["pending", "pending_editor", "approved_by_editor"].includes(post.status) && (
                     <>
                       <button
                         onClick={() =>
@@ -252,6 +314,16 @@ export default function AdminPosts() {
         message="Are you sure you want to permanently delete this post? This will also remove all associated comments and likes. This action cannot be undone."
         confirmText="Permanently Delete"
         type="danger"
+      />
+
+      <Modal
+        isOpen={approveAllModalIsOpen}
+        onClose={() => setApproveAllModalIsOpen(false)}
+        onConfirm={() => approveAllMutation.mutate()}
+        title="Approve All Pending"
+        message={`Are you sure you want to instantly approve all ${posts?.length || 0} currently pending posts? This will make them fully visible to the public and notify their authors.`}
+        confirmText={approveAllMutation.isPending ? "Approving..." : "Approve All"}
+        type="info"
       />
     </div>
   );

@@ -83,6 +83,7 @@ export default function AppRoutes() {
       >
         <Route path="/profile" element={<Profile />} />
         <Route path="/create-post" element={<CreatePost />} />
+        <Route path="/edit-post/:id" element={<CreatePost />} />
         <Route path="/my-posts" element={<MyPosts />} />
         <Route path="/create-magazine" element={<CreateMagazine />} />
         <Route path="/my-magazines" element={<MyMagazines />} />

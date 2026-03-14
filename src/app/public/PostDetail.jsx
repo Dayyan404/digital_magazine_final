@@ -4,10 +4,12 @@ import { supabase } from "../../services/supabaseClient";
 import { format } from "date-fns";
 import Comments from "../../components/shared/Comments";
 import PostInteractions from "../../components/shared/PostInteractions";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { X } from "lucide-react";
 
 export default function PostDetail() {
   const { id } = useParams();
+  const [isFullScreen, setIsFullScreen] = useState(false);
 
   const {
     data: post,
@@ -55,12 +57,17 @@ export default function PostDetail() {
     <div className="max-w-3xl mx-auto space-y-8 px-4 py-8">
       <div className="space-y-4">
         {post.cover_image && (
-          <div className="aspect-video bg-muted rounded-lg overflow-hidden">
+          <div className="aspect-video bg-muted rounded-lg overflow-hidden cursor-pointer group relative" onClick={() => setIsFullScreen(true)}>
             <img
               src={post.cover_image}
               alt={post.title}
-              className="w-full h-full object-cover"
+              className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
             />
+            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/10 transition-colors flex items-center justify-center">
+              <span className="opacity-0 group-hover:opacity-100 bg-black/50 text-white px-3 py-1.5 rounded-full text-sm font-medium backdrop-blur-sm transition-opacity shadow-sm">
+                View Fullscreen
+              </span>
+            </div>
           </div>
         )}
 
@@ -111,6 +118,32 @@ export default function PostDetail() {
       <PostInteractions postId={post.id} />
 
       <Comments postId={post.id} />
+
+      {/* Full Screen Image Modal */}
+      {isFullScreen && post.cover_image && (
+        <div 
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/95 backdrop-blur-sm p-4 animate-in fade-in duration-200"
+          onClick={() => setIsFullScreen(false)}
+        >
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setIsFullScreen(false);
+            }}
+            className="absolute top-6 right-6 p-2 bg-white/10 hover:bg-white/20 text-white rounded-full transition-colors backdrop-blur-md"
+            title="Close fullscreen"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          
+          <img
+            src={post.cover_image}
+            alt={post.title}
+            className="max-w-full max-h-[90vh] object-contain rounded-sm shadow-2xl animate-in zoom-in-95 duration-300"
+            onClick={(e) => e.stopPropagation()} // Prevent clicks on image from closing
+          />
+        </div>
+      )}
     </div>
   );
 }
